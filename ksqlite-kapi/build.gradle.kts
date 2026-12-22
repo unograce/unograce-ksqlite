@@ -29,6 +29,8 @@ kotlin {
             implementation(projects.ksqliteCapi)
             implementation(projects.ksqliteInternal.ksqliteInternalRuntime)
             implementation(libs.stately.concurrentCollections)
+            implementation("dev.whyoleg.cryptography:cryptography-core:0.6.0")
+            implementation("dev.whyoleg.cryptography:cryptography-provider-optimal:0.6.0")
         }
 
         commonTest.dependencies {
