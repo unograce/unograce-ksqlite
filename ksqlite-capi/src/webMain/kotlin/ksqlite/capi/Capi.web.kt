@@ -37,11 +37,6 @@ import ksqlite.capi.callbacks.SqliteRollbackHookCallback
 import ksqlite.capi.callbacks.SqliteTraceCallback
 import ksqlite.capi.callbacks.SqliteUpdateHookCallback
 import ksqlite.capi.callbacks.SqliteWalHookCallback
-import ksqlite.capi.cipher.CipherAllocateCipherHandlers
-import ksqlite.capi.cipher.CipherDescriptor
-import ksqlite.capi.cipher.CipherParams
-import ksqlite.capi.cipher.SqliteMcCodecDataParam
-import ksqlite.capi.cipher.registerCipher
 import ksqlite.capi.handlers.AuthorizerHandler
 import ksqlite.capi.handlers.AutovacuumPagesHandler
 import ksqlite.capi.handlers.BusyHandlerHandler
@@ -131,7 +126,6 @@ import ksqlite.types.SqliteStatusOption
 import ksqlite.types.SqliteTextEncoding
 import ksqlite.types.SqliteTraceEventCode
 import ksqlite.types.SqliteTransactionState
-import ksqlite.types.cipher.SqliteMcCipher
 import ksqlite.types.internal.convertCompleteResult
 import ksqlite.types.internal.convertConflictResolutionMode
 import ksqlite.types.internal.convertDataType
@@ -942,25 +936,6 @@ public actual fun sqlite3_interrupt(db: sqlite3): Unit =
 public actual fun sqlite3_is_interrupted(db: sqlite3): Int =
     exports.sqlite3_is_interrupted(db.pointer)
 
-public actual fun sqlite3_key(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(bufferScoped(key) { keyPtr ->
-    exports.sqlite3_key(db.pointer, keyPtr, nKey)
-})
-
-public actual fun sqlite3_key_v2(
-    db: sqlite3,
-    database: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(heapScoped {
-    bufferScoped(key, memory) { keyPtr ->
-        exports.sqlite3_key_v2(db.pointer, database.allocateUtf8Pointer(), keyPtr, nKey)
-    }
-})
-
 public actual fun sqlite3_keyword_check(word: String): Int = heapScoped {
     val cWord = word.allocateUtf8()
     exports.sqlite3_keyword_check(cWord.pointer, cWord.contentSize)
@@ -1189,25 +1164,6 @@ public actual fun sqlite3_realloc64(
     pointer = exports.sqlite3_realloc64(buffer.pointer, size.toJsBigInt()),
     size = size
 )
-
-public actual fun sqlite3_rekey(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(bufferScoped(key) { keyPtr ->
-    exports.sqlite3_rekey(db.pointer, keyPtr, nKey)
-})
-
-public actual fun sqlite3_rekey_v2(
-    db: sqlite3,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(heapScoped {
-    bufferScoped(key, memory) { keyPtr ->
-        exports.sqlite3_rekey_v2(db.pointer, dbName.allocateUtf8Pointer(), keyPtr, nKey)
-    }
-})
 
 public actual fun sqlite3_release_memory(size: Int): Int =
     exports.sqlite3_release_memory(size)
@@ -1826,89 +1782,3 @@ public actual fun <AppData> sqlite3_wal_hook(
         keyedStableRefPointer(KEY_WAL_HOOK, callback, appData)
     )
 }
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-public actual fun sqlite3mc_cipher_count(): Int = exports.sqlite3mc_cipher_count()
-
-public actual fun sqlite3mc_cipher_index(cipher: SqliteMcCipher): Int = heapScoped {
-    exports.sqlite3mc_cipher_index(cipher.name.allocateUtf8Pointer())
-}
-
-public actual fun sqlite3mc_cipher_name(index: Int): String? = heapScoped {
-    commonCipherName(
-        allocate = { wasm.alloc(it) },
-        toString = { it.toKStringFromUtf8() },
-        invoke = { name, maxSize ->
-            exports.sqlite3mc_cipher_name_copy(index, name, maxSize)
-        }
-    )
-}
-
-public actual fun sqlite3mc_codec_data(
-    db: sqlite3,
-    database: String?,
-    param: SqliteMcCodecDataParam
-): Buffer? = heapScoped {
-    Buffer.from(
-        pointer = exports.sqlite3mc_codec_data(
-            db.pointer,
-            database.allocateUtf8Pointer(),
-            param.paramName.allocateUtf8Pointer()
-        ),
-        size = param.bufferSize.toLong()
-    )
-}
-
-internal actual fun sqlite3mc_config_internal(
-    db: sqlite3?,
-    paramName: String,
-    newValue: Int
-): Int = heapScoped {
-    exports.sqlite3mc_config(
-        db?.pointer.notNull,
-        paramName.allocateUtf8Pointer(),
-        newValue
-    )
-}
-
-internal actual fun sqlite3mc_config_cipher_internal(
-    db: sqlite3?,
-    cipherName: String,
-    paramName: String,
-    newValue: Int
-): Int = heapScoped {
-    exports.sqlite3mc_config_cipher(
-        db?.pointer.notNull,
-        cipherName.allocateUtf8Pointer(),
-        paramName.allocateUtf8Pointer(),
-        newValue
-    )
-}
-
-public actual fun sqlite3mc_register_cipher(
-    descriptor: CipherDescriptor,
-    params: StructArray<CipherParams>,
-    makeDefault: Int
-): SqliteResultCode = heapScoped {
-    registerCipher(descriptor.callbacks, CipherAllocateCipherHandlers, descriptor::setAllocator) {
-        exports.sqlite3mc_register_cipher(descriptor.pointer, params.pointer, makeDefault)
-    }
-}
-
-public actual fun sqlite3mc_version(): String = exports.sqlite3mc_version().toKStringFromUtf8()
-
-public actual fun sqlite3mc_vfs_create(
-    realName: String,
-    makeDefault: Int
-): SqliteResultCode = convertResultCode(heapScoped {
-    exports.sqlite3mc_vfs_create(realName.allocateUtf8Pointer(), makeDefault)
-})
-
-public actual fun sqlite3mc_vfs_destroy(name: String): Unit = heapScoped {
-    exports.sqlite3mc_vfs_destroy(name.allocateUtf8Pointer())
-}
-
-public actual fun sqlite3mc_vfs_shutdown(): Unit = exports.sqlite3mc_vfs_shutdown()

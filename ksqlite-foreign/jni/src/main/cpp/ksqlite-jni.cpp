@@ -732,28 +732,6 @@ struct Vtab : sqlite3_vtab {
 static void moduleAppDataDestroyer(void*);
 
 ///////////////////////////////////////////////////////////////////////////
-// Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-#define DYNAMIC_CIPHER_MAX_SLOTS 4
-
-/**
- * Holder for a cipher instance and associated callbacks.
- */
-struct DynamicCipher {
-    jobject instance;
-    jobject callbacks;
-};
-
-#define DynamicCipherBadRangeFatalError(index) FatalError( \
-    sqlite3_mprintf( \
-        "Index %d is not within the range [0,%d) for dynamic ciphers", \
-        index, \
-        DYNAMIC_CIPHER_MAX_SLOTS \
-    ) \
-)
-
-///////////////////////////////////////////////////////////////////////////
 // Global State
 ///////////////////////////////////////////////////////////////////////////
 
@@ -763,7 +741,6 @@ struct DynamicCipher {
 static struct {
     JavaVM* jvm;
     bool initialized;
-    jobject dynamicCiphers[DYNAMIC_CIPHER_MAX_SLOTS];
 
     // Config hooks, no mutex
     struct {
@@ -857,19 +834,6 @@ static struct {
         } vTabModuleCallbacks;
 
         struct : Class {
-            jmethodID allocateCipher;
-            jmethodID freeCipher;
-            jmethodID cloneCipher;
-            jmethodID getLegacy;
-            jmethodID getPageSize;
-            jmethodID getReserved;
-            jmethodID getSalt;
-            jmethodID generateKey;
-            jmethodID encryptPage;
-            jmethodID decryptPage;
-        } cipherDescriptorCallbacks;
-
-        struct : Class {
             jmethodID xOpen;
             jmethodID xDelete;
             jmethodID xAccess;
@@ -912,7 +876,6 @@ static struct {
 #define KKOP K.ksqlite.outputPointer
 #define KKOP K.ksqlite.outputPointer
 #define KKVC K.ksqlite.vTabModuleCallbacks
-#define KKCC K.ksqlite.cipherDescriptorCallbacks
 #define KKVFS K.ksqlite.vfsCallbacks
 
 ///////////////////////////////////////////////////////////////////////////
@@ -1008,7 +971,6 @@ static void deinitializeJavaJniCache(JNIEnv* env) {
 #define DESTRUCTOR_CALLBACK "callbacks/DestructorCallback"
 #define EXEC_CALLBACK "callbacks/ExecCallback"
 #define VTAB_MODULE_CALLBACKS "callbacks/VtabModuleCallbacks"
-#define CIPHER_DESCRIPTOR_CALLBACKS "callbacks/CipherDescriptorCallbacks"
 #define VFS_CALLBACKS "callbacks/VfsCallbacks"
 #define OUTPUT_POINTER "OutputPointer"
 
@@ -1138,78 +1100,6 @@ static void initializeKsqliteJniCache(JNIEnv* env) {
         VTAB_MODULE_CALLBACKS
     );
 
-    // CipherDescriptorCallbacks
-    KKCC.klass = RequireKsqliteClass(CIPHER_DESCRIPTOR_CALLBACKS);
-
-    KKCC.allocateCipher = RequireKsqliteMethod(
-        KKCC,
-        "allocateCipher",
-        "(JI)Ljava/lang/Object;",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.freeCipher = RequireKsqliteMethod(
-        KKCC,
-        "freeCipher",
-        "(Ljava/lang/Object;)V",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.cloneCipher = RequireKsqliteMethod(
-        KKCC,
-        "cloneCipher",
-        "(Ljava/lang/Object;Ljava/lang/Object;)V",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.getLegacy = RequireKsqliteMethod(
-        KKCC,
-        "getLegacy",
-        "(Ljava/lang/Object;)I",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.getPageSize = RequireKsqliteMethod(
-        KKCC,
-        "getPageSize",
-        "(Ljava/lang/Object;)I",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.getReserved = RequireKsqliteMethod(
-        KKCC,
-        "getReserved",
-        "(Ljava/lang/Object;)I",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.getSalt = RequireKsqliteMethod(
-        KKCC,
-        "getSalt",
-        "(Ljava/lang/Object;)J",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.generateKey = RequireKsqliteMethod(
-        KKCC,
-        "generateKey",
-        "(Ljava/lang/Object;[BIJ)V",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.encryptPage = RequireKsqliteMethod(
-        KKCC,
-        "encryptPage",
-        "(Ljava/lang/Object;IJII)I",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
-    KKCC.decryptPage = RequireKsqliteMethod(KKCC,
-        "decryptPage",
-        "(Ljava/lang/Object;IJIII)I",
-        CIPHER_DESCRIPTOR_CALLBACKS
-    );
-
     // VfsCallbacks
     KKVFS.klass = RequireKsqliteClass(VFS_CALLBACKS);
     KKVFS.xOpen = RequireKsqliteMethod(
@@ -1321,18 +1211,6 @@ static void deinitializeKsqliteJniCache(JNIEnv* env) {
     KKVFS.xDelete = nullptr;
     KKVFS.xOpen = nullptr;
     ClassClear(KKVFS);
-
-    KKCC.decryptPage = nullptr;
-    KKCC.encryptPage = nullptr;
-    KKCC.generateKey = nullptr;
-    KKCC.getSalt = nullptr;
-    KKCC.getReserved = nullptr;
-    KKCC.getPageSize = nullptr;
-    KKCC.getLegacy = nullptr;
-    KKCC.cloneCipher = nullptr;
-    KKCC.freeCipher = nullptr;
-    KKCC.allocateCipher = nullptr;
-    ClassClear(KKCC);
 
     KKVC.integrity = nullptr;
     KKVC.rollbackTo = nullptr;
@@ -1467,9 +1345,6 @@ JNI_OnUnload(
 #define LongTo_s3_value(L) LongCast(sqlite3_value*, (L))
 #define LongTo_s3_vtab(L) LongCast(Vtab*, (L))
 #define LongTo_s3_vfs(L) LongCast(sqlite3_vfs*, (L))
-
-#define LongToCipherDescriptor(L) LongCast(CipherDescriptor*, (L))
-#define LongToCipherParams(L) LongCast(CipherParams*, (L))
 
 ///////////////////////////////////////////////////////////////////////////
 // Hook operations
@@ -4693,53 +4568,6 @@ Java_ksqlite_foreign_KsqliteJni_sqlite3_1is_1interrupted(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3_1key(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jbyteArray key,
-    jint nKey
-) {
-    ReturnWithByteArray(key, nKey, sqlite3_key(LongTo_s3(db), key_, nKey));
-}
-
-/**
- * Common handling for `sqlite3_key_v2()` and `sqlite3_rekey_v2()`.
- */
-static jint keyOrRekeyV2(
-    JNIEnv* env,
-    jlong db,
-    jstring dbName,
-    jbyteArray key,
-    jint nKey,
-    int (* callback)(sqlite3* db, const char* zDbName, const void* pKey, int nKey)
-) {
-    const auto pDb = LongTo_s3(db);
-    const auto zName = JstringToUtf8(dbName);
-    const auto pKey = ByteArrayToBuffer(key, nKey);
-    const auto rc = callback(pDb, zName, pKey, nKey);
-
-    sqlite3_free(zName);
-    sqlite3_free(pKey);
-
-    return rc;
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3_1key_1v2(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jstring dbName,
-    jbyteArray key,
-    jint nKey
-) {
-    return keyOrRekeyV2(env, db, dbName, key, nKey, sqlite3_key_v2);
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
 Java_ksqlite_foreign_KsqliteJni_sqlite3_1keyword_1check(
     JNIEnv* env,
     jclass clazz,
@@ -5163,31 +4991,6 @@ Java_ksqlite_foreign_KsqliteJni_sqlite3_1realloc64(
     jlong size
 ) {
     return PtrToLong(sqlite3_realloc64(LongToPtr(buffer), size));
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3_1rekey(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jbyteArray key,
-    jint nKey
-) {
-    ReturnWithByteArray(key, nKey, sqlite3_rekey(LongTo_s3(db), key_, nKey));
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3_1rekey_1v2(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jstring dbName,
-    jbyteArray key,
-    jint nKey
-) {
-    return keyOrRekeyV2(env, db, dbName, key, nKey, sqlite3_rekey_v2);
 }
 
 extern "C"
@@ -6536,428 +6339,6 @@ Java_ksqlite_foreign_KsqliteJni_sqlite3_1wal_1hook(
         sqlite3_wal_hook(pDb, walHookCaller, pDbState),
         sqlite3_wal_hook(pDb, nullptr, nullptr)
     );
-}
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers 1 to 1 mapping
-///////////////////////////////////////////////////////////////////////////
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1cipher_1count(
-    JNIEnv* env,
-    jclass clazz
-) {
-    return sqlite3mc_cipher_count();
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1cipher_1index(
-    JNIEnv* env,
-    jclass clazz,
-    jstring cipherName
-) {
-    ReturnWithString(cipherName, sqlite3mc_cipher_index(cipherName_));
-}
-
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1cipher_1name(
-    JNIEnv* env,
-    jclass clazz,
-    jint index
-) {
-    constexpr auto cipherNameMaxLength = 32;
-    const auto zName = reinterpret_cast<char*>(sqlite3_malloc(cipherNameMaxLength));
-    const auto rc = sqlite3mc_cipher_name_copy(index, zName, cipherNameMaxLength);
-    jstring name = nullptr;
-
-    if (rc == 1) {
-        name = Utf8ToJstring(zName);
-    }
-
-    sqlite3_free(zName);
-    return name;
-}
-
-extern "C"
-JNIEXPORT jlong JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1codec_1data(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jstring schemaName,
-    jstring paramName
-) {
-    ReturnWithStrings(
-        schemaName,
-        paramName,
-        PtrToLong(sqlite3mc_codec_data(LongTo_s3(db), schemaName_, paramName_))
-    );
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1config(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jstring paramName,
-    jint newValue
-) {
-    ReturnWithString(paramName, sqlite3mc_config(LongTo_s3(db), paramName_, newValue));
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1config_1cipher(
-    JNIEnv* env,
-    jclass clazz,
-    jlong db,
-    jstring cipherName,
-    jstring paramName,
-    jint newValue
-) {
-    ReturnWithStrings(
-        cipherName,
-        paramName,
-        sqlite3mc_config_cipher(LongTo_s3(db), cipherName_, paramName_, newValue)
-    );
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1register_1cipher(
-    JNIEnv* env,
-    jclass clazz,
-    jlong descriptor,
-    jlong params,
-    jint makeDefault
-) {
-    const auto pDescriptor = LongToCipherDescriptor(descriptor);
-    const auto pParams = LongToCipherParams(params);
-
-    return sqlite3mc_register_cipher(pDescriptor, pParams, makeDefault);
-}
-
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1version(
-    JNIEnv* env,
-    jclass clazz
-) {
-    return Utf8ToJstring(sqlite3mc_version());
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1vfs_1create(
-    JNIEnv* env,
-    jclass clazz,
-    jstring realName,
-    jint makeDefault
-) {
-    ReturnWithString(realName, sqlite3mc_vfs_create(realName_, makeDefault));
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1vfs_1destroy(
-    JNIEnv* env,
-    jclass clazz,
-    jstring name
-) {
-    WithString(name, sqlite3mc_vfs_destroy(name_));
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_ksqlite_foreign_KsqliteJni_sqlite3mc_1vfs_1shutdown(
-    JNIEnv* env,
-    jclass clazz
-) {
-    sqlite3mc_vfs_shutdown();
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.allocateCipher` hook with the given index.
- */
-static void* callCipherDescriptorAllocateCipher(
-    sqlite3* pDb,
-    int index
-) {
-    JniEnvDeclare();
-
-    const auto callbacks = RequireNonNullJobject(K.dynamicCiphers[index]);
-    const auto db = PtrToLong(pDb);
-    const auto instance = env->CallObjectMethod(callbacks, KKCC.allocateCipher, db, index);
-
-    if (instance == nullptr) {
-        return nullptr;
-    }
-
-    const auto dynamicCipher = new DynamicCipher {
-        .instance = GlobalRefCreate(instance),
-        .callbacks = callbacks
-    };
-
-    env->DeleteLocalRef(instance);
-    return dynamicCipher;
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.allocateCipher` hook with the index `0`.
- */
-static void* cipherDescriptorAllocateCipherCaller0(sqlite3* pDb) {
-    return callCipherDescriptorAllocateCipher(pDb, 0);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.allocateCipher` hook with the index `1`.
- */
-static void* cipherDescriptorAllocateCipherCaller1(sqlite3* pDb) {
-    return callCipherDescriptorAllocateCipher(pDb, 1);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.allocateCipher` hook with the index `2`.
- */
-static void* cipherDescriptorAllocateCipherCaller2(sqlite3* pDb) {
-    return callCipherDescriptorAllocateCipher(pDb, 2);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.allocateCipher` hook with the index `3`.
- */
-static void* cipherDescriptorAllocateCipherCaller3(sqlite3* pDb) {
-    return callCipherDescriptorAllocateCipher(pDb, 3);
-}
-
-#define CipherDeclare(P) const auto CONCAT(j, P) = reinterpret_cast<DynamicCipher*>(P)
-
-/**
- * Calls the `CipherDescriptorCallbacks.freeCipher` hook.
- */
-static void cipherDescriptorFreeCipherCaller(void* cipher) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    env->CallVoidMethod(jcipher->callbacks, KKCC.freeCipher, jcipher->instance);
-    GlobalRefDestroy(jcipher->instance);
-    delete jcipher;
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.cloneCipher` hook.
- */
-static void cipherDescriptorCloneCipherCaller(
-    void* cipherTo,
-    void* cipherFrom
-) {
-    JniEnvDeclare();
-    CipherDeclare(cipherTo);
-    CipherDeclare(cipherFrom);
-
-    env->CallVoidMethod(
-        jcipherTo->callbacks,
-        KKCC.cloneCipher,
-        jcipherTo->instance,
-        jcipherFrom->instance
-    );
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.getLegacy` hook.
- */
-static int cipherDescriptorGetLegacyCaller(void* cipher) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    return env->CallIntMethod(jcipher->callbacks, KKCC.getLegacy, jcipher->instance);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.getPageSize` hook.
- */
-static int cipherDescriptorGetPageSizeCaller(void* cipher) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    return env->CallIntMethod(jcipher->callbacks, KKCC.getPageSize, jcipher->instance);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.getReserved` hook.
- */
-static int cipherDescriptorGetReservedCaller(void* cipher) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    return env->CallIntMethod(jcipher->callbacks, KKCC.getReserved, jcipher->instance);
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.getSalt` hook.
- */
-static unsigned char* cipherDescriptorGetSaltCaller(void* cipher) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    const auto salt = env->CallLongMethod(jcipher->callbacks, KKCC.getSalt, jcipher->instance);
-    const auto pSalt = reinterpret_cast<unsigned char*>(LongToPtr(salt));
-
-    return pSalt;
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.generateKey` hook.
- */
-static void cipherDescriptorGenerateKeyCaller(
-    void* cipher,
-    char* userPassword,
-    int passwordLength,
-    int rekey,
-    unsigned char* cipherSalt // NOLINT(*-non-const-parameter)
-) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    const auto jUserPassword = BufferToByteArray(userPassword, passwordLength);
-    const auto jCipherSalt = PtrToLong(cipherSalt);
-
-    env->CallVoidMethod(
-        jcipher->callbacks,
-        KKCC.generateKey,
-        jcipher->instance,
-        jUserPassword,
-        rekey,
-        jCipherSalt
-    );
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.encryptPage` hook.
- */
-static int cipherDescriptorEncryptPageCaller(
-    void* cipher,
-    int page,
-    unsigned char* data, // NOLINT(*-non-const-parameter)
-    int len,
-    int reserved
-) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    const auto jData = PtrToLong(data);
-
-    return env->CallIntMethod(
-        jcipher->callbacks,
-        KKCC.encryptPage,
-        jcipher->instance,
-        page,
-        jData,
-        len,
-        reserved
-    );
-}
-
-/**
- * Calls the `CipherDescriptorCallbacks.decryptPage` hook.
- */
-static int cipherDescriptorDecryptPageCaller(
-    void* cipher,
-    int page,
-    unsigned char* data, // NOLINT(*-non-const-parameter)
-    int len,
-    int reserved,
-    int hmacCheck
-) {
-    JniEnvDeclare();
-    CipherDeclare(cipher);
-
-    const auto jData = PtrToLong(data);
-
-    return env->CallIntMethod(
-        jcipher->callbacks,
-        KKCC.decryptPage,
-        jcipher->instance,
-        page,
-        jData,
-        len,
-        reserved,
-        hmacCheck
-    );
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_ksqlite_foreign_KsqliteJni_nativeCipherDescriptorInstall(
-    JNIEnv* env,
-    jclass clazz,
-    jlong descriptor,
-    jint index,
-    jobject callbacks
-) {
-    const auto pDescriptor = LongToCipherDescriptor(descriptor);
-
-    switch (index) {
-        case 0:
-            pDescriptor->m_allocateCipher = cipherDescriptorAllocateCipherCaller0;
-            break;
-        case 1:
-            pDescriptor->m_allocateCipher = cipherDescriptorAllocateCipherCaller1;
-            break;
-        case 2:
-            pDescriptor->m_allocateCipher = cipherDescriptorAllocateCipherCaller2;
-            break;
-        case 3:
-            pDescriptor->m_allocateCipher = cipherDescriptorAllocateCipherCaller3;
-            break;
-        default:
-            return DynamicCipherBadRangeFatalError(index);
-    }
-
-    pDescriptor->m_freeCipher = cipherDescriptorFreeCipherCaller;
-    pDescriptor->m_cloneCipher = cipherDescriptorCloneCipherCaller;
-    pDescriptor->m_getLegacy = cipherDescriptorGetLegacyCaller;
-    pDescriptor->m_getPageSize = cipherDescriptorGetPageSizeCaller;
-    pDescriptor->m_getReserved = cipherDescriptorGetReservedCaller;
-    pDescriptor->m_getSalt = cipherDescriptorGetSaltCaller;
-    pDescriptor->m_generateKey = cipherDescriptorGenerateKeyCaller;
-    pDescriptor->m_encryptPage = cipherDescriptorEncryptPageCaller;
-    pDescriptor->m_decryptPage = cipherDescriptorDecryptPageCaller;
-
-    auto& slot = K.dynamicCiphers[index];
-    RequireNull(slot);
-    slot = GlobalRefCreate(callbacks);
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_ksqlite_foreign_KsqliteJni_nativeCipherDescriptorUninstall(
-    JNIEnv* env,
-    jclass clazz,
-    jlong descriptor,
-    jint index
-) {
-    auto& slot = K.dynamicCiphers[index];
-    RequireNonNull(slot);
-    GlobalRefDestroy(slot);
-    slot = nullptr;
-
-    const auto pDescriptor = LongToCipherDescriptor(descriptor);
-
-    pDescriptor->m_allocateCipher = nullptr;
-    pDescriptor->m_freeCipher = nullptr;
-    pDescriptor->m_cloneCipher = nullptr;
-    pDescriptor->m_getLegacy = nullptr;
-    pDescriptor->m_getPageSize = nullptr;
-    pDescriptor->m_getReserved = nullptr;
-    pDescriptor->m_getSalt = nullptr;
-    pDescriptor->m_generateKey = nullptr;
-    pDescriptor->m_encryptPage = nullptr;
-    pDescriptor->m_decryptPage = nullptr;
 }
 
 ///////////////////////////////////////////////////////////////////////////

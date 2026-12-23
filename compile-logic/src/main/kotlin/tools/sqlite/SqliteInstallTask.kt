@@ -61,14 +61,7 @@ internal abstract class SqliteInstallTask : InstallTask() {
 
         fileOperations.copy {
             from(sqliteMcDirectory) {
-                include { it.name.startsWith(SQLITE3MC_AMALGAMATION) }
-
-                // Starting from version 3.53.2, SQLite Multiple Ciphers stopped publishing the
-                // sqlite3.c and sqlite3.h in a simplification effort
-                // However that broken WASM build so we now instead rename the amalgamation files to
-                // sqlite3.c and sqlite3.h and this has the advantage of simplifying our own logic
-                // too
-                replacePrefix(SQLITE3MC_AMALGAMATION, SQLITE3)
+                include("sqlite3.c", "sqlite3.h")
             }
 
             from(inputDirectory)

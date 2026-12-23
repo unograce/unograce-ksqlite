@@ -44,13 +44,11 @@ import ksqlite.capi.sqlite3_extended_result_codes
 import ksqlite.capi.sqlite3_get_autocommit
 import ksqlite.capi.sqlite3_interrupt
 import ksqlite.capi.sqlite3_is_interrupted
-import ksqlite.capi.sqlite3_key_v2
 import ksqlite.capi.sqlite3_last_insert_rowid
 import ksqlite.capi.sqlite3_limit
 import ksqlite.capi.sqlite3_prepare_v3
 import ksqlite.capi.sqlite3_preupdate_hook
 import ksqlite.capi.sqlite3_progress_handler
-import ksqlite.capi.sqlite3_rekey_v2
 import ksqlite.capi.sqlite3_rollback_hook
 import ksqlite.capi.sqlite3_serialize
 import ksqlite.capi.sqlite3_set_authorizer
@@ -76,8 +74,6 @@ import ksqlite.kapi.blob.Blob
 import ksqlite.kapi.blob.BlobImpl
 import ksqlite.kapi.buffer.Buffer
 import ksqlite.kapi.buffer.ReadableBuffer
-import ksqlite.kapi.cipher.CipherConfigurationImpl
-import ksqlite.kapi.cipher.CipherDataImpl
 import ksqlite.kapi.function.AggregateFunction
 import ksqlite.kapi.function.AggregateFunctionFinalCallback
 import ksqlite.kapi.function.AggregateFunctionStepCallback
@@ -154,8 +150,6 @@ internal class DatabaseConnectionImpl(
     private val modules = RegistrableMap<String, RegisteredModule>()
 
     override val config = DatabaseConnectionConfigurationImpl(db, this)
-    override val cipherConfig = CipherConfigurationImpl(db, this)
-    override val cipherData = CipherDataImpl(db, this)
     override val lastError = LastErrorImpl(db, this)
     override val fileControl = FileControlImpl(db, this)
     override val wal = WriteAheadLogImpl(db, this)
@@ -768,9 +762,6 @@ internal class DatabaseConnectionImpl(
 
     override fun interrupt() = notClosed { sqlite3_interrupt(db) }
 
-    override fun setKey(key: ByteArray, size: Int, database: String) =
-        notClosed { sqliteResultCheck(sqlite3_key_v2(db, database, key, size)) }
-
     override fun getLimit(limit: SqliteRuntimeLimit): Int =
         notClosed { sqlite3_limit(db, limit, -1) }
 
@@ -819,9 +810,6 @@ internal class DatabaseConnectionImpl(
             sqlite3_progress_handler(db, operationCount, null, null)
         }
     }
-
-    override fun setReKey(key: ByteArray, size: Int, database: String) =
-        notClosed { sqliteResultCheck(sqlite3_rekey_v2(db, database, key, size)) }
 
     override fun setRollbackHook(handler: RollbackHook?) = updateHandler(
         handler = handler,

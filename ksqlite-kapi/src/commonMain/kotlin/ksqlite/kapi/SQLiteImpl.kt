@@ -34,7 +34,6 @@ import ksqlite.internal.runtime.concurrency.ConcurrentMutableSet
 import ksqlite.internal.runtime.concurrency.SafeLock
 import ksqlite.internal.runtime.concurrency.withLock
 import ksqlite.kapi.buffer.Buffer
-import ksqlite.kapi.cipher.CipherManagerImpl
 import ksqlite.kapi.config.AnyTimeConfigurationImpl
 import ksqlite.kapi.connection.AutoExtension
 import ksqlite.kapi.connection.DatabaseConnection
@@ -63,7 +62,6 @@ internal class SQLiteImpl(private val shutdown: () -> Unit) :
     private val connectionsLock = SafeLock()
 
     override val config = AnyTimeConfigurationImpl(this)
-    override val ciphers = CipherManagerImpl(this)
     override val virtualFileSystems = VirtualFileSystemManagerImpl(this)
 
     override var hardHeapLimit: Long
@@ -196,7 +194,6 @@ internal class SQLiteImpl(private val shutdown: () -> Unit) :
     }
 
     override fun onClose() {
-        ciphers.close()
         autoExtensions.clear()
         statements.clear()
 

@@ -39,12 +39,6 @@ public sealed class StructType<Type, Member>(public val value: Int)
 
     public data object Sqlite3Vfs :
         StructType<Sqlite3Vfs, sqlite3_vfs.Member>(9)
-
-    public data object KsqliteCipherDescriptor :
-        StructType<KsqliteCipherDescriptor, ksqlite_cipher_descriptor.Member>(10)
-
-    public data object KsqliteCipherParams :
-        StructType<KsqliteCipherParams, ksqlite_cipher_params.Member>(11)
 }
 
 /**

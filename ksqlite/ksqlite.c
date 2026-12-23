@@ -224,38 +224,6 @@ static ksqlite_layout struct_layout_sqlite3_vfs(int* layoutSize) {
     StructLayoutEnd(sqlite3_vfs);
 }
 
-/**
- * Returns the layout for `ksqlite_cipher_descriptor`.
- */
-static ksqlite_layout struct_layout_ksqlite_cipher_descriptor(int* layoutSize) {
-    StructLayoutBegin(11);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_name);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_allocateCipher);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_freeCipher);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_cloneCipher);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_getLegacy);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_getPageSize);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_getReserved);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_getSalt);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_generateKey);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_encryptPage);
-    StructLayoutAppend(ksqlite_cipher_descriptor, m_decryptPage);
-    StructLayoutEnd(ksqlite_cipher_descriptor);
-}
-
-/**
- * Returns the layout for `ksqlite_cipher_descriptor`.
- */
-static ksqlite_layout struct_layout_ksqlite_cipher_params(int* layoutSize) {
-    StructLayoutBegin(5);
-    StructLayoutAppend(ksqlite_cipher_params, m_name);
-    StructLayoutAppend(ksqlite_cipher_params, m_value);
-    StructLayoutAppend(ksqlite_cipher_params, m_default);
-    StructLayoutAppend(ksqlite_cipher_params, m_minValue);
-    StructLayoutAppend(ksqlite_cipher_params, m_maxValue);
-    StructLayoutEnd(ksqlite_cipher_params);
-}
-
 ksqlite_layout ksqlite_struct_layout_allocate(
     enum ksqlite_struct_type structType,
     int* layoutSize
@@ -281,10 +249,6 @@ ksqlite_layout ksqlite_struct_layout_allocate(
             return struct_layout_sqlite3_io_methods(layoutSize);
         case Sqlite3Vfs:
             return struct_layout_sqlite3_vfs(layoutSize);
-        case KsqliteCipherDescriptor:
-            return struct_layout_ksqlite_cipher_descriptor(layoutSize);
-        case KsqliteCipherParams:
-            return struct_layout_ksqlite_cipher_params(layoutSize);
         default:
             return 0;
     }

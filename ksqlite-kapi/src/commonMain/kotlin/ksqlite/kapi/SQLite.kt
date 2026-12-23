@@ -16,7 +16,6 @@
 package ksqlite.kapi
 
 import ksqlite.kapi.buffer.Buffer
-import ksqlite.kapi.cipher.CipherManager
 import ksqlite.kapi.config.AnyTimeConfiguration
 import ksqlite.kapi.config.ConfigurationScope
 import ksqlite.kapi.connection.AutoExtension
@@ -39,11 +38,6 @@ public interface SQLite : AutoCloseable {
      * lifetime, as opposed to the ones only settable through [initialize]'s `configure` block.
      */
     public val config: AnyTimeConfiguration
-
-    /**
-     * Registers and configures ciphers used to encrypt database connections.
-     */
-    public val ciphers: CipherManager
 
     /**
      * Looks up and registers virtual file systems.

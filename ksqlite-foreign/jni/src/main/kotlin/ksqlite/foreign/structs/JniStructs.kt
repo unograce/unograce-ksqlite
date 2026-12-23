@@ -18,10 +18,7 @@
 package ksqlite.foreign.structs
 
 import ksqlite.foreign.JniPointer
-import ksqlite.foreign.callbacks.CipherDescriptorCallbacks
 import ksqlite.foreign.callbacks.VtabModuleCallbacks
-import ksqlite.foreign.cipherDescriptorInstall
-import ksqlite.foreign.cipherDescriptorUninstall
 import ksqlite.foreign.moduleDeinit
 import ksqlite.foreign.moduleInit
 import ksqlite.foreign.vTabDeinit
@@ -94,40 +91,3 @@ public class sqlite3_vtab : ksqlite.structs.sqlite3_vtab<JniPointer>(JniStructAd
  */
 public class sqlite3_vtab_cursor :
     ksqlite.structs.sqlite3_vtab_cursor<JniPointer>(JniStructAdapter, null)
-
-/**
- * Allocates a `ksqlite_cipher_descriptor`.
- */
-public class ksqlite_cipher_descriptor(private val callbacks: CipherDescriptorCallbacks<*>) :
-    ksqlite.structs.ksqlite_cipher_descriptor<JniPointer>(JniStructAdapter, null) {
-
-    private var slot: Int? = null
-
-    /**
-     * Installs this descriptor at the given slot [index].
-     */
-    public fun install(index: Int) {
-        cipherDescriptorInstall(pointer, index, callbacks)
-        slot = index
-    }
-
-    /**
-     * Uninstall this descriptor from the slot it was installed at.
-     */
-    public fun uninstall() {
-        slot?.let { index ->
-            cipherDescriptorUninstall(pointer, index)
-        }
-    }
-
-    override fun free() {
-        uninstall()
-        super.free()
-    }
-}
-
-/**
- * Allocates or reinterprets a `ksqlite_cipher_params`.
- */
-public class ksqlite_cipher_params(pointer: JniPointer?) :
-    ksqlite.structs.ksqlite_cipher_params<JniPointer>(JniStructAdapter, pointer)

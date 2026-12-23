@@ -611,18 +611,7 @@ public external interface Sqlite3WasmExports : JsAny {
         p0: JsBigInt,
     ): Int
 
-    public fun sqlite3_key(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: Int,
-    ): Int
-
-    public fun sqlite3_key_v2(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: JsBigInt,
-        p3: Int,
-    ): Int
+    
 
     public fun sqlite3_keyword_check(
         p0: JsBigInt,
@@ -773,18 +762,7 @@ public external interface Sqlite3WasmExports : JsAny {
         p1: JsBigInt,
     ): JsBigInt
 
-    public fun sqlite3_rekey(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: Int,
-    ): Int
-
-    public fun sqlite3_rekey_v2(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: JsBigInt,
-        p3: Int,
-    ): Int
+    
 
     public fun sqlite3_release_memory(
         p0: Int,
@@ -1242,56 +1220,4 @@ public external interface Sqlite3WasmExports : JsAny {
     )
 
     ///////////////////////////////////////////////////////////////////////////
-    // SQLite Multiple Ciphers
-    ///////////////////////////////////////////////////////////////////////////
-
-    public fun sqlite3mc_cipher_count(): Int
-
-    public fun sqlite3mc_cipher_index(
-        p0: JsBigInt
-    ): Int
-
-    public fun sqlite3mc_cipher_name_copy(
-        p0: Int,
-        p1: JsBigInt,
-        p2: Int
-    ): Int
-
-    public fun sqlite3mc_codec_data(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: JsBigInt,
-    ): JsBigInt
-
-    public fun sqlite3mc_config(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: Int,
-    ): Int
-
-    public fun sqlite3mc_config_cipher(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: JsBigInt,
-        p3: Int
-    ): Int
-
-    public fun sqlite3mc_register_cipher(
-        p0: JsBigInt,
-        p1: JsBigInt,
-        p2: Int
-    ): Int
-
-    public fun sqlite3mc_version(): JsBigInt
-
-    public fun sqlite3mc_vfs_create(
-        p0: JsBigInt,
-        p1: Int
-    ): Int
-
-    public fun sqlite3mc_vfs_destroy(
-        p0: JsBigInt
-    )
-
-    public fun sqlite3mc_vfs_shutdown()
 }

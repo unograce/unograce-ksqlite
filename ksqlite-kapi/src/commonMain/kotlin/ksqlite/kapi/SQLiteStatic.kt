@@ -46,11 +46,6 @@ public interface SQLiteStatic {
     public val sourceId: String
 
     /**
-     * Version of SQLite Multiple Ciphers.
-     */
-    public val multipleCiphersVersion: String
-
-    /**
      * Comparator for UTF-8 strings that compares them case-independently, using the same
      * definition of case independence SQLite uses internally when comparing identifiers.
      */

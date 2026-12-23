@@ -33,7 +33,7 @@ import ksqlite.types.SqliteResultCode
  * - Bytes `20..23`: `cipherBlockSize` (`Int`, big-endian)
  * - Remaining bytes: `ceil(plainSize / plainBlockSize)` blocks, each of size `cipherBlockSize`.
  */
-public object KmpEncryptedContainerFormat {
+public object EncryptedContainerFormat {
 
     public const val MAGIC: String = "KSQLENC1"
     public const val HEADER_SIZE: Int = 24
@@ -136,9 +136,9 @@ public object KmpEncryptedContainerFormat {
 
 /**
  * Read-only [ManagedVirtualFileSystem] that transparently decrypts fixed-block outer SQLite
- * container files formatted with [KmpEncryptedContainerFormat] using [cipher].
+ * container files formatted with [EncryptedContainerFormat] using [cipher].
  */
-public class KmpEncryptingVfs(
+public class EncryptingVfs(
     name: String,
     private val client: RemoteRangeClient,
     private val cipher: PageCipher,
@@ -157,7 +157,7 @@ public class KmpEncryptingVfs(
             return SqliteVfsAccessResult.Success(false)
         }
         return try {
-            SqliteVfsAccessResult.Success(client.contentLength(name) >= KmpEncryptedContainerFormat.HEADER_SIZE)
+            SqliteVfsAccessResult.Success(client.contentLength(name) >= EncryptedContainerFormat.HEADER_SIZE)
         } catch (_: Throwable) {
             SqliteVfsAccessResult.Failure(SqliteResultCode.IOERR.ACCESS)
         }
@@ -168,9 +168,9 @@ public class KmpEncryptingVfs(
         flags: SqliteOpenFlag.Vfs
     ): VirtualFile {
         val uri = requireNotNull(fileName) { "Encrypted container URI/path must not be null" }
-        val headerBytes = client.readRange(uri, 0L, (KmpEncryptedContainerFormat.HEADER_SIZE - 1).toLong())
-        val header = KmpEncryptedContainerFormat.parseHeader(headerBytes)
-        return KmpEncryptingFile(
+        val headerBytes = client.readRange(uri, 0L, (EncryptedContainerFormat.HEADER_SIZE - 1).toLong())
+        val header = EncryptedContainerFormat.parseHeader(headerBytes)
+        return EncryptingFile(
             uri = uri,
             client = client,
             cipher = cipher,
@@ -184,11 +184,11 @@ public class KmpEncryptingVfs(
     }
 }
 
-private class KmpEncryptingFile(
+private class EncryptingFile(
     private val uri: String,
     private val client: RemoteRangeClient,
     private val cipher: PageCipher,
-    private val header: KmpEncryptedContainerFormat.Header,
+    private val header: EncryptedContainerFormat.Header,
     private val cacheCapacity: Int
 ) : VirtualFile {
 
@@ -247,7 +247,7 @@ private class KmpEncryptingFile(
         if (cacheCapacity > 0) {
             blockCache[blockIndex]?.let { return it }
         }
-        val start = KmpEncryptedContainerFormat.HEADER_SIZE.toLong() + blockIndex * header.cipherBlockSize.toLong()
+        val start = EncryptedContainerFormat.HEADER_SIZE.toLong() + blockIndex * header.cipherBlockSize.toLong()
         val end = start + header.cipherBlockSize.toLong() - 1L
         val encrypted = client.readRange(uri, start, end)
         require(encrypted.size == header.cipherBlockSize) {

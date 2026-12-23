@@ -17,8 +17,6 @@ package ksqlite.kapi.connection
 
 import ksqlite.kapi.blob.Blob
 import ksqlite.kapi.buffer.Buffer
-import ksqlite.kapi.cipher.CipherConfiguration
-import ksqlite.kapi.cipher.CipherData
 import ksqlite.kapi.function.AggregateFunction
 import ksqlite.kapi.function.ScalarFunction
 import ksqlite.kapi.function.WindowFunction
@@ -52,16 +50,6 @@ public sealed interface DatabaseConnection : AutoCloseable {
      * Configuration of the connection.
      */
     public val config: DatabaseConnectionConfiguration
-
-    /**
-     * Cipher configuration operating on this connection.
-     */
-    public val cipherConfig: CipherConfiguration
-
-    /**
-     * Cipher data for this connection.
-     */
-    public val cipherData: CipherData
 
     /**
      * Number of rows modified, inserted or deleted by the most recently completed INSERT, UPDATE or
@@ -351,22 +339,6 @@ public sealed interface DatabaseConnection : AutoCloseable {
     public fun interrupt()
 
     /**
-     * Sets the key used to access an encrypted database.
-     *
-     * This connection must have been opened through a cipher virtual file system for encryption
-     * to actually take effect, see [ksqlite.kapi.cipher.CipherVirtualFileSystemManager]. Setting
-     * a key on a connection opened through a plain virtual file system fails with a generic
-     * error rather than a clear one.
-     *
-     * @throws ksqlite.kapi.SQLiteException if an error happened while setting the key.
-     */
-    public fun setKey(
-        key: ByteArray,
-        size: Int = key.size,
-        database: String = SQLITE_MAIN_DB_NAME,
-    )
-
-    /**
      * Returns the current value of the given [limit] category.
      */
     public fun getLimit(limit: SqliteRuntimeLimit): Int
@@ -405,22 +377,6 @@ public sealed interface DatabaseConnection : AutoCloseable {
     public fun setProgressHandler(
         operationCount: Int,
         handler: ProgressHandler?
-    )
-
-    /**
-     * Changes the database encryption key.
-     *
-     * For a dynamic cipher, the cipher must be selected again through
-     * [ksqlite.kapi.cipher.CipherConfiguration.setCipher] right before calling this, even if it
-     * was already selected earlier on the same connection. Otherwise this silently does nothing
-     * instead of failing.
-     *
-     * @throws ksqlite.kapi.SQLiteException if an error happened while setting the key.
-     */
-    public fun setReKey(
-        key: ByteArray,
-        size: Int = key.size,
-        database: String = SQLITE_MAIN_DB_NAME,
     )
 
     /**

@@ -19,6 +19,9 @@ import ksqlite.kapi.SQLite
 import ksqlite.kapi.buffer.readBytes
 import ksqlite.kapi.compress.CompressedPagePacker
 import ksqlite.kapi.compress.CompressedPageVfs
+import ksqlite.kapi.compress.CryptoRegistry
+import ksqlite.kapi.compress.EncryptedContainerFormat
+import ksqlite.kapi.compress.EncryptingVfs
 import ksqlite.kapi.compress.PageCodec
 import ksqlite.kapi.connection.DatabaseConnection
 import ksqlite.kapi.connection.SerializeResult
@@ -27,8 +30,6 @@ import ksqlite.kapi.vfs.VirtualFile
 import ksqlite.types.SqliteAccessFlag
 import ksqlite.types.SqliteOpenFlag
 import ksqlite.types.SqliteResultCode
-import ksqlite.types.cipher.SqliteMcCodecType
-import ksqlite.types.cipher.SqliteMcConfigParamPrefix
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -47,10 +48,9 @@ class HttpsEncryptedCompressedVfsTest {
         sqlite.virtualFileSystems.register(memVfs, makeDefault = false)
 
         try {
-            val registeredMemVfs = requireNotNull(sqlite.virtualFileSystems.find(memVfsName))
-            val localCipherVfs = sqlite.ciphers.virtualFileSystems.create(
-                registeredMemVfs,
-                makeDefault = false
+            val cipher = CryptoRegistry.createCipher(
+                CryptoRegistry.availableAlgorithms().first(),
+                encryptionKey
             )
 
             // 1. Build a simple source database and serialize its raw bytes
@@ -67,28 +67,26 @@ class HttpsEncryptedCompressedVfsTest {
                 sourceDb.serialize().toByteArray()
             }
 
-            // 2. Pack the inner DB into an encrypted outer SQLite container backed by InMemoryWritableVfs
-            // (simulating the file hosted on an HTTPS server)
-            try {
-                sqlite.open(
-                    fileName = "outer_encrypted.db",
-                    flags = SqliteOpenFlag.READWRITE or SqliteOpenFlag.CREATE,
-                    vfs = localCipherVfs.zName
-                ).use { outerDb ->
-                    configureChaCha20(outerDb, encryptionKey)
-                    CompressedPagePacker.pack(
-                        sourceBytes = rawInnerBytes,
-                        outerDb = outerDb,
-                        pageSize = 4096,
-                        codec = codec
-                    )
-                }
-            } finally {
-                localCipherVfs.close()
+            // 2. Pack the inner DB into a compressed outer SQLite container, then encrypt with EncryptedContainerFormat
+            sqlite.open(
+                fileName = "outer_plain.db",
+                flags = SqliteOpenFlag.READWRITE or SqliteOpenFlag.CREATE,
+                vfs = memVfsName
+            ).use { outerDb ->
+                CompressedPagePacker.pack(
+                    sourceBytes = rawInnerBytes,
+                    outerDb = outerDb,
+                    pageSize = 4096,
+                    codec = codec
+                )
             }
-            val hostedOuterBytes = memVfs.bytes("outer_encrypted.db")
+            val hostedOuterBytes = EncryptedContainerFormat.encryptBytes(
+                plain = memVfs.bytes("outer_plain.db"),
+                cipher = cipher,
+                plainBlockSize = 4096
+            )
 
-            // 3. Wire up RemoteRangeVfs backed by an in-memory HTTP Range mock
+            // 3. Wire up EncryptingVfs backed by an in-memory HTTP Range mock
             val remoteUri = "https://example.com"
             val rangeRequests = mutableListOf<LongRange>()
             val mockHttpClient = RemoteRangeClient(
@@ -106,22 +104,15 @@ class HttpsEncryptedCompressedVfsTest {
                 }
             )
 
-            val httpsVfsName = "test_https_vfs"
-            val httpsVfs = RemoteRangeVfs(
-                name = httpsVfsName,
+            val encryptingVfsName = "test_https_encrypting_vfs"
+            val encryptingVfs = EncryptingVfs(
+                name = encryptingVfsName,
                 client = mockHttpClient,
-                chunkSize = 4096,
-                cacheCapacity = 16
+                cipher = cipher
             )
-            sqlite.virtualFileSystems.register(httpsVfs, makeDefault = false)
+            sqlite.virtualFileSystems.register(encryptingVfs, makeDefault = false)
 
             try {
-                val registeredHttpsVfs = requireNotNull(sqlite.virtualFileSystems.find(httpsVfsName))
-                val remoteCipherVfs = sqlite.ciphers.virtualFileSystems.create(
-                    registeredHttpsVfs,
-                    makeDefault = false
-                )
-
                 val compressedVfsName = "test_https_encrypted_compressed_vfs"
                 val compressedVfs = CompressedPageVfs(
                     name = compressedVfsName,
@@ -133,16 +124,14 @@ class HttpsEncryptedCompressedVfsTest {
                         sqlite.open(
                             fileName = targetUri,
                             flags = SqliteOpenFlag.READONLY,
-                            vfs = remoteCipherVfs.zName
-                        ).also { outerDb ->
-                            configureChaCha20(outerDb, encryptionKey)
-                        }
+                            vfs = encryptingVfsName
+                        )
                     }
                 )
                 sqlite.virtualFileSystems.register(compressedVfs, makeDefault = false)
 
                 try {
-                    // 4. Open the inner DB over the full stack (HTTPS -> ChaCha20 -> CompressedPageVfs)
+                    // 4. Open the inner DB over the full stack (HTTP Range -> EncryptingVfs -> CompressedPageVfs)
                     sqlite.open(
                         fileName = remoteUri,
                         flags = SqliteOpenFlag.READONLY,
@@ -160,30 +149,21 @@ class HttpsEncryptedCompressedVfsTest {
                         }
                     }
 
-                    // Verify HTTP range requests were actually served via RemoteRangeVfs
+                    // Verify HTTP range requests were actually served
                     assertTrue(rangeRequests.isNotEmpty(), "Expected HTTP Range requests to be issued")
                 } finally {
                     sqlite.virtualFileSystems.unregister(compressedVfs)
                     compressedVfs.close()
-                    remoteCipherVfs.close()
                 }
             } finally {
-                sqlite.virtualFileSystems.unregister(httpsVfs)
-                httpsVfs.close()
+                sqlite.virtualFileSystems.unregister(encryptingVfs)
+                encryptingVfs.close()
             }
         } finally {
             sqlite.virtualFileSystems.unregister(memVfs)
             memVfs.close()
             sqlite.close()
         }
-    }
-
-    private fun configureChaCha20(db: DatabaseConnection, key: ByteArray) {
-        db.cipherConfig.setCipher(
-            SqliteMcCodecType.CHACHA20,
-            SqliteMcConfigParamPrefix.None
-        )
-        db.setKey(key)
     }
 
     private fun SerializeResult.toByteArray(): ByteArray = when (this) {

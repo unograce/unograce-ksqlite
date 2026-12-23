@@ -31,9 +31,9 @@ public interface PageCipher {
 }
 
 /**
- * Algorithms supported via `whyoleg/cryptography-kotlin` in [KmpCryptoRegistry].
+ * Algorithms supported via `whyoleg/cryptography-kotlin` in [CryptoRegistry].
  */
-public enum class KmpCipherAlgorithm(
+public enum class CipherAlgorithm(
     public val id: String,
     public val label: String,
     public val keySizeBytes: Int
@@ -50,33 +50,33 @@ public enum class KmpCipherAlgorithm(
  * Discovers and constructs [PageCipher] instances backed by `whyoleg/cryptography-kotlin`
  * (`CryptographyProvider.Default`) for the current platform.
  */
-public object KmpCryptoRegistry {
+public object CryptoRegistry {
 
-    public fun isSupported(algorithm: KmpCipherAlgorithm): Boolean {
+    public fun isSupported(algorithm: CipherAlgorithm): Boolean {
         val provider = CryptographyProvider.Default
         return when (algorithm) {
-            KmpCipherAlgorithm.AES_GCM_256,
-            KmpCipherAlgorithm.AES_GCM_128 -> provider.getOrNull(AES.GCM) != null
-            KmpCipherAlgorithm.AES_CBC_256,
-            KmpCipherAlgorithm.AES_CBC_128 -> provider.getOrNull(AES.CBC) != null
-            KmpCipherAlgorithm.AES_CTR_256 -> provider.getOrNull(AES.CTR) != null
-            KmpCipherAlgorithm.CHACHA20_POLY1305 -> provider.getOrNull(ChaCha20Poly1305) != null
+            CipherAlgorithm.AES_GCM_256,
+            CipherAlgorithm.AES_GCM_128 -> provider.getOrNull(AES.GCM) != null
+            CipherAlgorithm.AES_CBC_256,
+            CipherAlgorithm.AES_CBC_128 -> provider.getOrNull(AES.CBC) != null
+            CipherAlgorithm.AES_CTR_256 -> provider.getOrNull(AES.CTR) != null
+            CipherAlgorithm.CHACHA20_POLY1305 -> provider.getOrNull(ChaCha20Poly1305) != null
         }
     }
 
-    public fun availableAlgorithms(): List<KmpCipherAlgorithm> =
-        KmpCipherAlgorithm.entries.filter { isSupported(it) }
+    public fun availableAlgorithms(): List<CipherAlgorithm> =
+        CipherAlgorithm.entries.filter { isSupported(it) }
 
     public fun createCipher(
-        algorithm: KmpCipherAlgorithm,
+        algorithm: CipherAlgorithm,
         keyMaterial: ByteArray
     ): PageCipher {
         val provider = CryptographyProvider.Default
         val keyBytes = deriveKeyBytes(keyMaterial, algorithm.keySizeBytes)
 
         return when (algorithm) {
-            KmpCipherAlgorithm.AES_GCM_256,
-            KmpCipherAlgorithm.AES_GCM_128 -> {
+            CipherAlgorithm.AES_GCM_256,
+            CipherAlgorithm.AES_GCM_128 -> {
                 val alg = provider.get(AES.GCM)
                 val key = alg.keyDecoder().decodeFromByteArrayBlocking(AES.Key.Format.RAW, keyBytes)
                 val cipher = key.cipher()
@@ -86,8 +86,8 @@ public object KmpCryptoRegistry {
                 }
             }
 
-            KmpCipherAlgorithm.AES_CBC_256,
-            KmpCipherAlgorithm.AES_CBC_128 -> {
+            CipherAlgorithm.AES_CBC_256,
+            CipherAlgorithm.AES_CBC_128 -> {
                 val alg = provider.get(AES.CBC)
                 val key = alg.keyDecoder().decodeFromByteArrayBlocking(AES.Key.Format.RAW, keyBytes)
                 val cipher = key.cipher()
@@ -97,7 +97,7 @@ public object KmpCryptoRegistry {
                 }
             }
 
-            KmpCipherAlgorithm.AES_CTR_256 -> {
+            CipherAlgorithm.AES_CTR_256 -> {
                 val alg = provider.get(AES.CTR)
                 val key = alg.keyDecoder().decodeFromByteArrayBlocking(AES.Key.Format.RAW, keyBytes)
                 val cipher = key.cipher()
@@ -107,7 +107,7 @@ public object KmpCryptoRegistry {
                 }
             }
 
-            KmpCipherAlgorithm.CHACHA20_POLY1305 -> {
+            CipherAlgorithm.CHACHA20_POLY1305 -> {
                 val alg = provider.get(ChaCha20Poly1305)
                 val key = alg.keyDecoder().decodeFromByteArrayBlocking(ChaCha20Poly1305.Key.Format.RAW, keyBytes)
                 val cipher = key.cipher()
@@ -129,36 +129,5 @@ public object KmpCryptoRegistry {
             out[idx] = ((out[idx].toInt() xor (src + i * 31)) and 0xff).toByte()
         }
         return out
-    }
-}
-
-/**
- * Decorates a [PageCodec] to compress-then-encrypt pages in pure Kotlin.
- */
-public class EncryptingPageCodec(
-    private val delegate: PageCodec,
-    private val cipher: PageCipher
-) : PageCodec, AutoCloseable {
-
-    public constructor(
-        delegate: PageCodec,
-        algorithm: KmpCipherAlgorithm,
-        keyMaterial: ByteArray
-    ) : this(delegate, KmpCryptoRegistry.createCipher(algorithm, keyMaterial))
-
-    override fun compress(input: ByteArray, dictionary: ByteArray?): ByteArray {
-        val compressed = delegate.compress(input, dictionary)
-        return cipher.encrypt(compressed)
-    }
-
-    override fun decompress(input: ByteArray, dictionary: ByteArray?): ByteArray {
-        val compressed = cipher.decrypt(input)
-        return delegate.decompress(compressed, dictionary)
-    }
-
-    override fun close() {
-        if (delegate is AutoCloseable) {
-            delegate.close()
-        }
     }
 }

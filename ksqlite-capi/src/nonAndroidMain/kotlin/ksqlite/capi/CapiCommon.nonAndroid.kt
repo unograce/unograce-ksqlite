@@ -197,34 +197,3 @@ internal inline fun <Pointer : Any> commonValueByteArray(
     getSize = { sqlite3_value_bytes(value) },
     getType = { sqlite3_value_type(value) }
 )
-
-///////////////////////////////////////////////////////////////////////////
-// Cipher
-///////////////////////////////////////////////////////////////////////////
-
-/**
- * Maximum length, in bytes, of a cipher name (from `CIPHER_NAME_MAXLEN` in `sqlite3.c`).
- */
-private const val CIPHER_NAME_MAX_LENGTH = 32
-
-/**
- * Handles the [sqlite3mc_cipher_name].
- */
-internal inline fun <Pointer: Any> commonCipherName(
-    allocate: (size: Int) -> Pointer?,
-    toString: (pointer: Pointer) -> String,
-    invoke: (name: Pointer, maxSize: Int) -> Int
-): String? {
-    val name = allocate(CIPHER_NAME_MAX_LENGTH) ?: return null
-    val result = invoke(name, CIPHER_NAME_MAX_LENGTH)
-
-    if (result == 1) {
-        return toString(name)
-    }
-
-    if (result < 0) {
-        error("Buffer too small to hold the cipher name: $result")
-    }
-
-    return null
-}

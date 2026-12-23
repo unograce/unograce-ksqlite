@@ -47,18 +47,6 @@ extern const sqlite3_destructor_type KSQLITE_TRANSIENT;
 typedef int* ksqlite_layout;
 
 /**
- * Exposes the `CipherDescriptor` in a way some generator can handle it.
- */
-__attribute__((unused))
-typedef struct _CipherDescriptor ksqlite_cipher_descriptor;
-
-/**
- * Exposes the `CipherParams` in a way some generator can handle it.
- */
-__attribute__((unused))
-typedef struct _CipherParams ksqlite_cipher_params;
-
-/**
  * Callback for SQLITE_CONFIG_LOG, exposed for binding generation.
  */
 __attribute__((unused))
@@ -97,9 +85,7 @@ enum ksqlite_struct_type : int {
     Sqlite3VtabCursor = 6,
     Sqlite3File = 7,
     Sqlite3IoMethods = 8,
-    Sqlite3Vfs = 9,
-    KsqliteCipherDescriptor = 10,
-    KsqliteCipherParams = 11
+    Sqlite3Vfs = 9
 };
 
 /**

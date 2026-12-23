@@ -52,11 +52,11 @@ class VirtualFileSystemManagerTest {
     fun registerAndUnregisterWork() = runSqliteTest { sqlite ->
         val defaultVfs = assertNotNull(sqlite.virtualFileSystems.default)
 
-        // Wrapping the default VFS via the cipher VFS manager is a convenient way to obtain a
-        // genuinely standalone, safely disposable VirtualFileSystem to register with, without
-        // touching the real default VFS's own registration.
-        val wrapped = sqlite.ciphers.virtualFileSystems.create(defaultVfs, makeDefault = false)
-        val wrappedName = wrapped.zName
+        val wrappedName = "test_wrapped_vfs_1"
+        val wrapped = object : ManagedVirtualFileSystem(name = wrappedName) {
+            override fun open(fileName: String?, flags: ksqlite.types.SqliteOpenFlag.Vfs) =
+                error("not used")
+        }
 
         sqlite.virtualFileSystems.register(wrapped, makeDefault = true)
         val newDefaultName = sqlite.virtualFileSystems.default?.zName
@@ -70,14 +70,17 @@ class VirtualFileSystemManagerTest {
 
     @Test
     fun unregisteredVfsIsNoLongerFound() = runSqliteTest { sqlite ->
-        val defaultVfs = assertNotNull(sqlite.virtualFileSystems.default)
-        val wrapped = sqlite.ciphers.virtualFileSystems.create(defaultVfs, makeDefault = false)
+        val wrappedName = "test_wrapped_vfs_2"
+        val wrapped = object : ManagedVirtualFileSystem(name = wrappedName) {
+            override fun open(fileName: String?, flags: ksqlite.types.SqliteOpenFlag.Vfs) =
+                error("not used")
+        }
 
         sqlite.virtualFileSystems.register(wrapped, makeDefault = false)
-        assertNotNull(sqlite.virtualFileSystems.find(wrapped.zName))
+        assertNotNull(sqlite.virtualFileSystems.find(wrappedName))
 
         sqlite.virtualFileSystems.unregister(wrapped)
-        assertNull(sqlite.virtualFileSystems.find(wrapped.zName))
+        assertNull(sqlite.virtualFileSystems.find(wrappedName))
         wrapped.close()
     }
 

@@ -22,7 +22,6 @@ import ksqlite.foreign.callbacks.AuthorizerCallback
 import ksqlite.foreign.callbacks.AutoExtensionCallback
 import ksqlite.foreign.callbacks.AutovacuumPagesCallback
 import ksqlite.foreign.callbacks.BusyHandlerCallback
-import ksqlite.foreign.callbacks.CipherDescriptorCallbacks
 import ksqlite.foreign.callbacks.CollationCallback
 import ksqlite.foreign.callbacks.CollationNeededCallback
 import ksqlite.foreign.callbacks.CommitHookCallback
@@ -620,19 +619,6 @@ public external fun sqlite3_interrupt(db: JniPointer)
 
 public external fun sqlite3_is_interrupted(db: JniPointer): Int
 
-public external fun sqlite3_key(
-    db: JniPointer,
-    key: ByteArray,
-    nKey: Int,
-): Int
-
-public external fun sqlite3_key_v2(
-    db: JniPointer,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): Int
-
 public external fun sqlite3_keyword_check(word: String): Int
 
 public external fun sqlite3_keyword_count(): Int
@@ -748,19 +734,6 @@ public external fun sqlite3_realloc64(
     buffer: JniPointer,
     size: Long,
 ): JniPointer
-
-public external fun sqlite3_rekey(
-    db: JniPointer,
-    key: ByteArray,
-    nKey: Int,
-): Int
-
-public external fun sqlite3_rekey_v2(
-    db: JniPointer,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): Int
 
 public external fun sqlite3_release_memory(size: Int): Int
 
@@ -1142,80 +1115,6 @@ public external fun sqlite3_wal_hook(
     db: JniPointer,
     callback: WalHookCallback?
 ): WalHookCallback?
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-public external fun sqlite3mc_cipher_count(): Int
-
-public external fun sqlite3mc_cipher_index(cipherName: String): Int
-
-public external fun sqlite3mc_cipher_name(index: Int): String?
-
-public external fun sqlite3mc_codec_data(
-    db: JniPointer,
-    schemaName: String?,
-    paramName: String
-): JniPointer
-
-public external fun sqlite3mc_config(
-    db: JniPointer,
-    paramName: String,
-    newValue: Int
-): Int
-
-public external fun sqlite3mc_config_cipher(
-    db: JniPointer,
-    cipherName: String,
-    paramName: String,
-    newValue: Int
-): Int
-
-public external fun sqlite3mc_register_cipher(
-    descriptor: JniPointer,
-    params: JniPointer,
-    makeDefault: Int
-): Int
-
-public external fun sqlite3mc_version(): String
-
-public external fun sqlite3mc_vfs_create(
-    realName: String,
-    makeDefault: Int
-): Int
-
-public external fun sqlite3mc_vfs_destroy(name: String)
-
-public external fun sqlite3mc_vfs_shutdown()
-
-/**
- * Installs a cipher descriptor at the given slot index.
- */
-private external fun nativeCipherDescriptorInstall(
-    descriptor: JniPointer,
-    index: Int,
-    callbacks: CipherDescriptorCallbacks<*>
-)
-
-internal fun cipherDescriptorInstall(
-    descriptor: JniPointer,
-    index: Int,
-    callbacks: CipherDescriptorCallbacks<*>
-) = nativeCipherDescriptorInstall(descriptor, index, callbacks)
-
-/**
- * Uninstall the cipher descriptor at the given slot index.
- */
-private external fun nativeCipherDescriptorUninstall(
-    descriptor: JniPointer,
-    index: Int
-)
-
-internal fun cipherDescriptorUninstall(
-    descriptor: JniPointer,
-    index: Int
-) = nativeCipherDescriptorUninstall(descriptor, index)
 
 ///////////////////////////////////////////////////////////////////////////
 // Virtual Table

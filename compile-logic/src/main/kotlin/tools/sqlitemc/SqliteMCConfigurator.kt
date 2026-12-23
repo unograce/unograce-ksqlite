@@ -44,9 +44,17 @@ abstract class SqliteMCConfigurator @Inject constructor(toolName: String) :
     }
 
     override fun DownloadTaskRegistrationScope<SqliteMCExtension>.registerDownloadTask(): TaskProvider<*> {
-        return url(extension.version.zip(extension.sqliteVersion) { sqliteMCVersion, sqliteVersion ->
-            "https://github.com/utelle/SQLite3MultipleCiphers/releases/download/v$sqliteMCVersion" +
-                    "/sqlite3mc-$sqliteMCVersion-sqlite-$sqliteVersion-amalgamation.zip"
+        return url(extension.sqliteVersion.map { sqliteVersion ->
+            val components = sqliteVersion.split('.')
+            val (major, minor, patch) = components
+            val build = components.getOrElse(3) { "0" }
+            val normalizedVersion = "%s%s%s%s".format(
+                major,
+                minor.padStart(2, '0'),
+                patch.padStart(2, '0'),
+                build.padStart(2, '0'),
+            )
+            "https://www.sqlite.org/2026/sqlite-amalgamation-$normalizedVersion.zip"
         })
     }
 
@@ -55,6 +63,6 @@ abstract class SqliteMCConfigurator @Inject constructor(toolName: String) :
     }
 
     override fun ExtractTaskRegistrationScope<SqliteMCExtension>.registerExtractTask(): TaskProvider<*> {
-        return unzip(false)
+        return unzip(true)
     }
 }

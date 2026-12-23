@@ -62,7 +62,7 @@ class SQLiteInstanceTest {
     fun accessorsWork() = runSqliteTest { sqlite ->
         // Sub-managers are reachable and usable
         assertTrue(sqlite.virtualFileSystems.default != null)
-        assertTrue(sqlite.ciphers.count >= 0)
+        assertTrue(sqlite.virtualFileSystems.default != null)
     }
 
     @Test
@@ -177,7 +177,7 @@ class SQLiteInstanceTest {
         sqlite.close()
 
         assertFailsWith<IllegalStateException> { sqlite.config.pageCacheHeaderSize }
-        assertFailsWith<IllegalStateException> { sqlite.ciphers.count }
+        assertFailsWith<IllegalStateException> { sqlite.virtualFileSystems.default }
         assertFailsWith<IllegalStateException> { sqlite.virtualFileSystems.default }
         assertFailsWith<IllegalStateException> { sqlite.hardHeapLimit }
         assertFailsWith<IllegalStateException> { sqlite.hardHeapLimit = 0 }

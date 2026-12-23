@@ -18,8 +18,6 @@
 package ksqlite.foreign.structs
 
 import ksqlite.foreign.wasm.WasmPointer
-import ksqlite.structs.ksqlite_cipher_descriptor
-import ksqlite.structs.ksqlite_cipher_params
 import ksqlite.structs.sqlite3_file
 import ksqlite.structs.sqlite3_index_info
 import ksqlite.structs.sqlite3_io_methods
@@ -65,15 +63,3 @@ public class sqlite3_vtab : sqlite3_vtab<WasmPointer>(WasmStructAdapter, null)
  * Allocates a `sqlite3_vtab_cursor`.
  */
 public class sqlite3_vtab_cursor : sqlite3_vtab_cursor<WasmPointer>(WasmStructAdapter, null)
-
-/**
- * Allocates a `ksqlite_cipher_descriptor`.
- */
-public class ksqlite_cipher_descriptor :
-    ksqlite_cipher_descriptor<WasmPointer>(WasmStructAdapter, null)
-
-/**
- * Allocates or reinterprets a `ksqlite_cipher_params`.
- */
-public class ksqlite_cipher_params(pointer: WasmPointer?) :
-    ksqlite_cipher_params<WasmPointer>(WasmStructAdapter, pointer)

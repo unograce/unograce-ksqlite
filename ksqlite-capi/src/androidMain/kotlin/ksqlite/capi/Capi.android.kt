@@ -37,11 +37,6 @@ import ksqlite.capi.callbacks.SqliteRollbackHookCallback
 import ksqlite.capi.callbacks.SqliteTraceCallback
 import ksqlite.capi.callbacks.SqliteUpdateHookCallback
 import ksqlite.capi.callbacks.SqliteWalHookCallback
-import ksqlite.capi.cipher.CipherAllocateCipherHandlers
-import ksqlite.capi.cipher.CipherDescriptor
-import ksqlite.capi.cipher.CipherParams
-import ksqlite.capi.cipher.SqliteMcCodecDataParam
-import ksqlite.capi.cipher.registerCipher
 import ksqlite.capi.handlers.AuthorizerHandler
 import ksqlite.capi.handlers.AutovacuumPagesHandler
 import ksqlite.capi.handlers.BusyHandlerHandler
@@ -107,7 +102,6 @@ import ksqlite.types.SqliteStatusOption
 import ksqlite.types.SqliteTextEncoding
 import ksqlite.types.SqliteTraceEventCode
 import ksqlite.types.SqliteTransactionState
-import ksqlite.types.cipher.SqliteMcCipher
 import ksqlite.types.internal.convertCompleteResult
 import ksqlite.types.internal.convertConflictResolutionMode
 import ksqlite.types.internal.convertDataType
@@ -207,8 +201,6 @@ import ksqlite.foreign.sqlite3_get_autocommit as jni_sqlite3_get_autocommit
 import ksqlite.foreign.sqlite3_hard_heap_limit64 as jni_sqlite3_hard_heap_limit64
 import ksqlite.foreign.sqlite3_interrupt as jni_sqlite3_interrupt
 import ksqlite.foreign.sqlite3_is_interrupted as jni_sqlite3_is_interrupted
-import ksqlite.foreign.sqlite3_key as jni_sqlite3_key
-import ksqlite.foreign.sqlite3_key_v2 as jni_sqlite3_key_v2
 import ksqlite.foreign.sqlite3_keyword_check as jni_sqlite3_keyword_check
 import ksqlite.foreign.sqlite3_keyword_count as jni_sqlite3_keyword_count
 import ksqlite.foreign.sqlite3_keyword_name as jni_sqlite3_keyword_name
@@ -238,8 +230,6 @@ import ksqlite.foreign.sqlite3_progress_handler as jni_sqlite3_progress_handler
 import ksqlite.foreign.sqlite3_randomness as jni_sqlite3_randomness
 import ksqlite.foreign.sqlite3_realloc as jni_sqlite3_realloc
 import ksqlite.foreign.sqlite3_realloc64 as jni_sqlite3_realloc64
-import ksqlite.foreign.sqlite3_rekey as jni_sqlite3_rekey
-import ksqlite.foreign.sqlite3_rekey_v2 as jni_sqlite3_rekey_v2
 import ksqlite.foreign.sqlite3_release_memory as jni_sqlite3_release_memory
 import ksqlite.foreign.sqlite3_reset as jni_sqlite3_reset
 import ksqlite.foreign.sqlite3_reset_auto_extension as jni_sqlite3_reset_auto_extension
@@ -326,15 +316,6 @@ import ksqlite.foreign.sqlite3_wal_autocheckpoint as jni_sqlite3_wal_autocheckpo
 import ksqlite.foreign.sqlite3_wal_checkpoint as jni_sqlite3_wal_checkpoint
 import ksqlite.foreign.sqlite3_wal_checkpoint_v2 as jni_sqlite3_wal_checkpoint_v2
 import ksqlite.foreign.sqlite3_wal_hook as jni_sqlite3_wal_hook
-import ksqlite.foreign.sqlite3mc_cipher_count as jni_sqlite3mc_cipher_count
-import ksqlite.foreign.sqlite3mc_cipher_index as jni_sqlite3mc_cipher_index
-import ksqlite.foreign.sqlite3mc_cipher_name as jni_sqlite3mc_cipher_name
-import ksqlite.foreign.sqlite3mc_codec_data as jni_sqlite3mc_codec_data
-import ksqlite.foreign.sqlite3mc_register_cipher as jni_sqlite3mc_register_cipher
-import ksqlite.foreign.sqlite3mc_version as jni_sqlite3mc_version
-import ksqlite.foreign.sqlite3mc_vfs_create as jni_sqlite3mc_vfs_create
-import ksqlite.foreign.sqlite3mc_vfs_destroy as jni_sqlite3mc_vfs_destroy
-import ksqlite.foreign.sqlite3mc_vfs_shutdown as jni_sqlite3mc_vfs_shutdown
 import ksqlite.foreign.sqlite3_initialize as jni_sqlite3_initialize
 import ksqlite.foreign.sqlite3_shutdown as jni_sqlite3_shutdown
 import ksqlite.foreign.sqlite3_aggregate_context as jni_sqlite3_aggregate_context
@@ -345,8 +326,6 @@ import ksqlite.foreign.sqlite3_set_auxdata as jni_sqlite3_set_auxdata
 import ksqlite.foreign.sqlite3_user_data as jni_sqlite3_user_data
 import ksqlite.foreign.sqlite3_value_buffer as jni_sqlite3_value_buffer
 import ksqlite.foreign.sqlite3_value_pointer as jni_sqlite3_value_pointer
-import ksqlite.foreign.sqlite3mc_config as jni_sqlite3mc_config
-import ksqlite.foreign.sqlite3mc_config_cipher as jni_sqlite3mc_config_cipher
 
 /**
  * Loads the native library.
@@ -1005,19 +984,6 @@ public actual fun sqlite3_interrupt(db: sqlite3): Unit =
 public actual fun sqlite3_is_interrupted(db: sqlite3): Int =
     jni_sqlite3_is_interrupted(db.pointer)
 
-public actual fun sqlite3_key(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(jni_sqlite3_key(db.pointer, key, nKey))
-
-public actual fun sqlite3_key_v2(
-    db: sqlite3,
-    database: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(jni_sqlite3_key_v2(db.pointer, database, key, nKey))
-
 public actual fun sqlite3_keyword_check(word: String): Int = jni_sqlite3_keyword_check(word)
 
 public actual fun sqlite3_keyword_count(): Int =
@@ -1202,19 +1168,6 @@ public actual fun sqlite3_realloc64(
     pointer = jni_sqlite3_realloc64(buffer.pointer, size),
     size = size
 )
-
-public actual fun sqlite3_rekey(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(jni_sqlite3_rekey(db.pointer, key, nKey))
-
-public actual fun sqlite3_rekey_v2(
-    db: sqlite3,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(jni_sqlite3_rekey_v2(db.pointer, dbName, key, nKey))
 
 public actual fun sqlite3_release_memory(size: Int): Int =
     jni_sqlite3_release_memory(size)
@@ -1726,72 +1679,3 @@ public actual fun <AppData> sqlite3_wal_hook(
 ) {
     val _ = jni_sqlite3_wal_hook(db.pointer, callbackHandler(callback, appData, ::WalHookHandler))
 }
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-public actual fun sqlite3mc_cipher_count(): Int = jni_sqlite3mc_cipher_count()
-
-public actual fun sqlite3mc_cipher_index(cipher: SqliteMcCipher): Int =
-    jni_sqlite3mc_cipher_index(cipher.name)
-
-public actual fun sqlite3mc_cipher_name(index: Int): String? = jni_sqlite3mc_cipher_name(index)
-
-public actual fun sqlite3mc_codec_data(
-    db: sqlite3,
-    database: String?,
-    param: SqliteMcCodecDataParam
-): Buffer? = Buffer.from(
-    pointer = jni_sqlite3mc_codec_data(
-        db.pointer,
-        database,
-        param.paramName
-    ),
-    size = param.bufferSize.toLong()
-)
-
-internal actual fun sqlite3mc_config_internal(
-    db: sqlite3?,
-    paramName: String,
-    newValue: Int
-): Int = jni_sqlite3mc_config(
-    db?.pointer.notNull,
-    paramName,
-    newValue
-)
-
-internal actual fun sqlite3mc_config_cipher_internal(
-    db: sqlite3?,
-    cipherName: String,
-    paramName: String,
-    newValue: Int
-): Int = jni_sqlite3mc_config_cipher(
-    db?.pointer.notNull,
-    cipherName,
-    paramName,
-    newValue
-)
-
-public actual fun sqlite3mc_register_cipher(
-    descriptor: CipherDescriptor,
-    params: StructArray<CipherParams>,
-    makeDefault: Int
-): SqliteResultCode = registerCipher(
-    callbacks = descriptor.callbacks,
-    allocators = CipherAllocateCipherHandlers,
-    setAllocator = descriptor::install
-) {
-    jni_sqlite3mc_register_cipher(descriptor.pointer, params.pointer, makeDefault)
-}
-
-public actual fun sqlite3mc_version(): String = jni_sqlite3mc_version()
-
-public actual fun sqlite3mc_vfs_create(
-    realName: String,
-    makeDefault: Int
-): SqliteResultCode = convertResultCode(jni_sqlite3mc_vfs_create(realName, makeDefault))
-
-public actual fun sqlite3mc_vfs_destroy(name: String): Unit = jni_sqlite3mc_vfs_destroy(name)
-
-public actual fun sqlite3mc_vfs_shutdown(): Unit = jni_sqlite3mc_vfs_shutdown()

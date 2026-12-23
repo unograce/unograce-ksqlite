@@ -50,11 +50,6 @@ import ksqlite.capi.callbacks.SqliteRollbackHookCallback
 import ksqlite.capi.callbacks.SqliteTraceCallback
 import ksqlite.capi.callbacks.SqliteUpdateHookCallback
 import ksqlite.capi.callbacks.SqliteWalHookCallback
-import ksqlite.capi.cipher.CipherAllocateCipherHandlers
-import ksqlite.capi.cipher.CipherDescriptor
-import ksqlite.capi.cipher.CipherParams
-import ksqlite.capi.cipher.SqliteMcCodecDataParam
-import ksqlite.capi.cipher.registerCipher
 import ksqlite.capi.handlers.AuthorizerHandler
 import ksqlite.capi.handlers.AutovacuumPagesHandler
 import ksqlite.capi.handlers.BusyHandlerHandler
@@ -133,7 +128,6 @@ import ksqlite.types.SqliteStatusOption
 import ksqlite.types.SqliteTextEncoding
 import ksqlite.types.SqliteTraceEventCode
 import ksqlite.types.SqliteTransactionState
-import ksqlite.types.cipher.SqliteMcCipher
 import ksqlite.types.internal.convertCompleteResult
 import ksqlite.types.internal.convertConflictResolutionMode
 import ksqlite.types.internal.convertDataType
@@ -236,11 +230,6 @@ import ksqlite.foreign.sqlite3_hard_heap_limit64 as native_sqlite3_hard_heap_lim
 import ksqlite.foreign.sqlite3_initialize as native_sqlite3_initialize
 import ksqlite.foreign.sqlite3_interrupt as native_sqlite3_interrupt
 import ksqlite.foreign.sqlite3_is_interrupted as native_sqlite3_is_interrupted
-import ksqlite.foreign.sqlite3_key as native_sqlite3_key
-import ksqlite.foreign.sqlite3_key_v2 as native_sqlite3_key_v2
-import ksqlite.foreign.sqlite3_keyword_check as native_sqlite3_keyword_check
-import ksqlite.foreign.sqlite3_keyword_count as native_sqlite3_keyword_count
-import ksqlite.foreign.sqlite3_keyword_name as native_sqlite3_keyword_name
 import ksqlite.foreign.sqlite3_last_insert_rowid as native_sqlite3_last_insert_rowid
 import ksqlite.foreign.sqlite3_libversion as native_sqlite3_libversion
 import ksqlite.foreign.sqlite3_libversion_number as native_sqlite3_libversion_number
@@ -267,8 +256,6 @@ import ksqlite.foreign.sqlite3_progress_handler as native_sqlite3_progress_handl
 import ksqlite.foreign.sqlite3_randomness as native_sqlite3_randomness
 import ksqlite.foreign.sqlite3_realloc as native_sqlite3_realloc
 import ksqlite.foreign.sqlite3_realloc64 as native_sqlite3_realloc64
-import ksqlite.foreign.sqlite3_rekey as native_sqlite3_rekey
-import ksqlite.foreign.sqlite3_rekey_v2 as native_sqlite3_rekey_v2
 import ksqlite.foreign.sqlite3_release_memory as native_sqlite3_release_memory
 import ksqlite.foreign.sqlite3_reset as native_sqlite3_reset
 import ksqlite.foreign.sqlite3_reset_auto_extension as native_sqlite3_reset_auto_extension
@@ -360,17 +347,6 @@ import ksqlite.foreign.sqlite3_wal_autocheckpoint as native_sqlite3_wal_autochec
 import ksqlite.foreign.sqlite3_wal_checkpoint as native_sqlite3_wal_checkpoint
 import ksqlite.foreign.sqlite3_wal_checkpoint_v2 as native_sqlite3_wal_checkpoint_v2
 import ksqlite.foreign.sqlite3_wal_hook as native_sqlite3_wal_hook
-import ksqlite.foreign.sqlite3mc_cipher_count as native_sqlite3mc_cipher_count
-import ksqlite.foreign.sqlite3mc_cipher_index as native_sqlite3mc_cipher_index
-import ksqlite.foreign.sqlite3mc_cipher_name_copy as native_sqlite3mc_cipher_name_copy
-import ksqlite.foreign.sqlite3mc_codec_data as native_sqlite3mc_codec_data
-import ksqlite.foreign.sqlite3mc_config as native_sqlite3mc_config
-import ksqlite.foreign.sqlite3mc_config_cipher as native_sqlite3mc_config_cipher
-import ksqlite.foreign.sqlite3mc_register_cipher as native_sqlite3mc_register_cipher
-import ksqlite.foreign.sqlite3mc_version as native_sqlite3mc_version
-import ksqlite.foreign.sqlite3mc_vfs_create as native_sqlite3mc_vfs_create
-import ksqlite.foreign.sqlite3mc_vfs_destroy as native_sqlite3mc_vfs_destroy
-import ksqlite.foreign.sqlite3mc_vfs_shutdown as native_sqlite3mc_vfs_shutdown
 
 /**
  * Loads the native library.
@@ -1146,20 +1122,6 @@ public actual fun sqlite3_interrupt(db: sqlite3): Unit =
 public actual fun sqlite3_is_interrupted(db: sqlite3): Int =
     native_sqlite3_is_interrupted(db.pointer)
 
-public actual fun sqlite3_key(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(native_sqlite3_key(db.pointer, key.refTo(0), nKey))
-
-public actual fun sqlite3_key_v2(
-    db: sqlite3,
-    database: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode =
-    convertResultCode(native_sqlite3_key_v2(db.pointer, database, key.refTo(0), nKey))
-
 public actual fun sqlite3_keyword_check(word: String): Int = memScoped {
     val cWord = word.cstr
     native_sqlite3_keyword_check(cWord.ptr, cWord.contentSize)
@@ -1365,20 +1327,6 @@ public actual fun sqlite3_realloc64(
     pointer = native_sqlite3_realloc64(buffer.pointer, size.convert()),
     size = size
 )
-
-public actual fun sqlite3_rekey(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode = convertResultCode(native_sqlite3_rekey(db.pointer, key.refTo(0), nKey))
-
-public actual fun sqlite3_rekey_v2(
-    db: sqlite3,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode =
-    convertResultCode(native_sqlite3_rekey_v2(db.pointer, dbName, key.refTo(0), nKey))
 
 public actual fun sqlite3_release_memory(size: Int): Int =
     native_sqlite3_release_memory(size)
@@ -1957,82 +1905,3 @@ public actual fun <AppData> sqlite3_wal_hook(
         db.memory.keyedStableRefPointer(KEY_WAL_HOOK, callback, appData)
     )
 }
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-public actual fun sqlite3mc_cipher_count(): Int = native_sqlite3mc_cipher_count()
-
-public actual fun sqlite3mc_cipher_index(cipher: SqliteMcCipher): Int =
-    native_sqlite3mc_cipher_index(cipher.name)
-
-public actual fun sqlite3mc_cipher_name(index: Int): String? = memScoped {
-    commonCipherName(
-        allocate = { allocArray<ByteVar>(it) },
-        toString = { it.toKStringFromUtf8() },
-        invoke = { name, maxSize ->
-            native_sqlite3mc_cipher_name_copy(index, name, maxSize)
-        }
-    )
-}
-
-public actual fun sqlite3mc_codec_data(
-    db: sqlite3,
-    database: String?,
-    param: SqliteMcCodecDataParam
-): Buffer? = Buffer.from(
-    pointer = native_sqlite3mc_codec_data(
-        db.pointer,
-        database,
-        param.paramName
-    ),
-    size = param.bufferSize.toLong()
-)
-
-internal actual fun sqlite3mc_config_internal(
-    db: sqlite3?,
-    paramName: String,
-    newValue: Int
-): Int = native_sqlite3mc_config(
-    db?.pointer,
-    paramName,
-    newValue
-)
-
-internal actual fun sqlite3mc_config_cipher_internal(
-    db: sqlite3?,
-    cipherName: String,
-    paramName: String,
-    newValue: Int
-): Int = native_sqlite3mc_config_cipher(
-    db?.pointer,
-    cipherName,
-    paramName,
-    newValue
-)
-
-public actual fun sqlite3mc_register_cipher(
-    descriptor: CipherDescriptor,
-    params: StructArray<CipherParams>,
-    makeDefault: Int
-): SqliteResultCode = memScoped {
-    registerCipher(descriptor.callbacks, CipherAllocateCipherHandlers, descriptor::setAllocator) {
-        native_sqlite3mc_register_cipher(
-            descriptor.pointer,
-            params.pointer.reinterpret(),
-            makeDefault
-        )
-    }
-}
-
-public actual fun sqlite3mc_version(): String = native_sqlite3mc_version()!!.toKStringFromUtf8()
-
-public actual fun sqlite3mc_vfs_create(
-    realName: String,
-    makeDefault: Int
-): SqliteResultCode = convertResultCode(native_sqlite3mc_vfs_create(realName, makeDefault))
-
-public actual fun sqlite3mc_vfs_destroy(name: String): Unit = native_sqlite3mc_vfs_destroy(name)
-
-public actual fun sqlite3mc_vfs_shutdown(): Unit = native_sqlite3mc_vfs_shutdown()

@@ -37,11 +37,6 @@ import ksqlite.capi.callbacks.SqliteRollbackHookCallback
 import ksqlite.capi.callbacks.SqliteTraceCallback
 import ksqlite.capi.callbacks.SqliteUpdateHookCallback
 import ksqlite.capi.callbacks.SqliteWalHookCallback
-import ksqlite.capi.cipher.CipherDescriptor
-import ksqlite.capi.cipher.CipherParams
-import ksqlite.capi.cipher.SqliteMcCodecDataParam
-import ksqlite.capi.cipher.SqliteMcConfig
-import ksqlite.capi.cipher.unregisterCiphers
 import ksqlite.capi.memory.Buffer
 import ksqlite.capi.memory.Int32OutputParam
 import ksqlite.capi.memory.Int64OutputParam
@@ -76,9 +71,6 @@ import ksqlite.types.SqliteStatusOption
 import ksqlite.types.SqliteTextEncoding
 import ksqlite.types.SqliteTraceEventCode
 import ksqlite.types.SqliteTransactionState
-import ksqlite.types.cipher.SqliteMcCipher
-import ksqlite.types.cipher.SqliteMcConfigCipherParam
-import ksqlite.types.cipher.SqliteMcConfigParamPrefix
 import ksqlite.types.internal.convertResultCode
 import kotlin.time.Duration
 
@@ -1274,23 +1266,9 @@ internal expect fun sqlite3_initialize_internal(): Int
  * Recursive calls to this routine from thread X return immediately without blocking.
  *
  * [sqlite3_initialize()](https://sqlite.org/c3ref/initialize.html)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * Ksqlite disables cipher VFS, which are automatically enabled by SQLite3 Multiple Ciphers. If
- * encryption is required, the VFS must be explicitly configured. See [sqlite3mc_vfs_create].
  */
-public fun sqlite3_initialize(): SqliteResultCode {
-    val result = convertResultCode(sqlite3_initialize_internal())
-
-    if (result == OK) {
-        sqlite3mc_vfs_shutdown()
-    }
-
-    return result
-}
+public fun sqlite3_initialize(): SqliteResultCode =
+    convertResultCode(sqlite3_initialize_internal())
 
 /**
  * Cause any pending operation to stop at its earliest opportunity.
@@ -1305,39 +1283,6 @@ public expect fun sqlite3_interrupt(db: sqlite3)
  * [sqlite3_is_interrupted()](https://sqlite.org/c3ref/interrupt.html)
  */
 public expect fun sqlite3_is_interrupted(db: sqlite3): Int
-
-/**
- * sqlite3_key() set the database key to use when accessing an encrypted database, and should
- * usually be called immediately after sqlite3_open().
- *
- * sqlite3_key() is used to set the key for the main database.
- *
- * If sqlite3_key() is called on an empty database, then the key will be initially set. The return
- * value is SQLITE_OK on success, or a non-zero SQLite3 error code on failure.
- */
-public expect fun sqlite3_key(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode
-
-/**
- * sqlite3_key_v2() set the database key to use when accessing an encrypted database, and should
- * usually be called immediately after sqlite3_open().
- *
- * sqlite3_key_v2() sets the key for the database with the schema name specified by zDbName. The
- * schema name is main for the main database, temp for the temporary database, or the schema name
- * specified in an ATTACH statement for an attached database.
- *
- * If sqlite3_key_v2() is called on an empty database, then the key will be  initially set. The
- * return value is SQLITE_OK on success, or a non-zero SQLite3 error code on failure.
- */
-public expect fun sqlite3_key_v2(
-    db: sqlite3,
-    database: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode
 
 /**
  * The sqlite3_keyword_check() interface checks to see whether or not [word] is a keyword, returning
@@ -1685,39 +1630,6 @@ public expect fun sqlite3_realloc64(
 ): Buffer?
 
 /**
- * sqlite3_rekey() change the database encryption key.
- *
- * sqlite3_rekey() is used to change the key for the main database.
- *
- * Changing the key includes encrypting the database for the first time, decrypting the database
- * (if pKey == NULL or nKey == 0), as well as re-encrypting it with a new key. The return value is
- * SQLITE_OK on success, or a non-zero SQLite3 error code on failure.
- */
-public expect fun sqlite3_rekey(
-    db: sqlite3,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode
-
-/**
- * sqlite3_rekey_v2() change the database encryption key.
- *
- * sqlite3_rekey_v2() changes the key for the database with the schema name specified by zDbName.
- * The schema name is main for the main database, temp for the temporary database, or the schema
- * name specified in an ATTACH statement for an attached database.
- *
- * Changing the key includes encrypting the database for the first time, decrypting the database
- * (if pKey == NULL or nKey == 0), as well as re-encrypting it with a new key. The return value is
- * SQLITE_OK on success, or a non-zero SQLite3 error code on failure.
- */
-public expect fun sqlite3_rekey_v2(
-    db: sqlite3,
-    dbName: String,
-    key: ByteArray,
-    nKey: Int,
-): SqliteResultCode
-
-/**
  * Attempt to release up to [size] bytes of non-essential memory currently held by SQLite. An
  * example of non-essential memory is memory used to cache database pages that are not currently in
  * use.
@@ -2044,15 +1956,8 @@ internal expect fun sqlite3_shutdown_internal(): Int
  *
  * [sqlite3_shutdown()](https://sqlite.org/c3ref/initialize.html)
  */
-public fun sqlite3_shutdown(): SqliteResultCode {
-    val result = convertResultCode(sqlite3_shutdown_internal())
-
-    if (result == OK) {
-        unregisterCiphers()
-    }
-
-    return result
-}
+public fun sqlite3_shutdown(): SqliteResultCode =
+    convertResultCode(sqlite3_shutdown_internal())
 
 /**
  * Return a +ve value if snapshot [snapshot1] is newer than [snapshot2]. A -ve value if [snapshot1]
@@ -2719,229 +2624,3 @@ public expect fun <AppData> sqlite3_wal_hook(
     appData: AppData,
     callback: SqliteWalHookCallback<AppData>?
 )
-
-///////////////////////////////////////////////////////////////////////////
-// SQLite Multiple Ciphers
-///////////////////////////////////////////////////////////////////////////
-
-/**
- * Retrieves the number of currently registered cipher schemes.
- *
- * [sqlite3mc_cipher_count()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_cipher_count)
- */
-public expect fun sqlite3mc_cipher_count(): Int
-
-/**
- * Retrieves the relative 1-based index of the named cipher scheme in the list of registered cipher
- * schemes. This index can be used in function sqlite3mc_config_cipher().
- *
- * [sqlite3mc_cipher_index()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_cipher_index)
- */
-public expect fun sqlite3mc_cipher_index(cipher: SqliteMcCipher): Int
-
-/**
- * Retrieves the name of the cipher scheme for the given relative 1-based index in the list of
- * registered cipher schemes. This index can be used in function sqlite3mc_config().
- *
- * [sqlite3mc_cipher_name()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_cipher_name)
- */
-public expect fun sqlite3mc_cipher_name(index: Int): String?
-
-/**
- * Retrieves the value of encryption parameters after an encrypted database has been opened. db is
- * the database instance to operate on. schemaName optionally specifies the schema name of an
- * attached database; for the main database the parameter can be specified as NULL. paramName
- * specifies the parameter to be queried.
- *
- * [sqlite3mc_codec_data()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_codec_data)
- */
-public expect fun sqlite3mc_codec_data(
-    db: sqlite3,
-    database: String?,
-    param: SqliteMcCodecDataParam
-): Buffer?
-
-/**
- * Returns the `sqlitemc_config` function result.
- */
-internal expect fun sqlite3mc_config_internal(
-    db: sqlite3?,
-    paramName: String,
-    newValue: Int
-): Int
-
-/**
- * sqlite3mc_config() gets or sets encryption parameters which are relevant for the entire database
- * instance. db is the database instance to operate on, or NULL to query the compile-time default
- * value of the parameter. paramName is the name of the requested parameter. To set a parameter,
- * pass the new parameter value as newValue. To get the current parameter value, pass -1 as
- * newValue.
- *
- * [sqlite3mc_config()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_config)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * This overload is for reading the value of [param].
- * A [prefix] parameter has been added to reduce the risk of misuse.
- *
- * If an error occurs while querying or updating the value, then `null` is returned.
- */
-public fun <V : Any> sqlite3mc_config(
-    db: sqlite3?,
-    param: SqliteMcConfig<V>,
-    prefix: SqliteMcConfigParamPrefix
-): V? = param.toValue(
-    sqlite3mc_config_internal(
-        db = db,
-        paramName = prefix.value + param.name,
-        newValue = param.toInt(null)
-    )
-)
-
-/**
- * sqlite3mc_config() gets or sets encryption parameters which are relevant for the entire database
- * instance. db is the database instance to operate on, or NULL to query the compile-time default
- * value of the parameter. paramName is the name of the requested parameter. To set a parameter,
- * pass the new parameter value as newValue. To get the current parameter value, pass -1 as
- * newValue.
- *
- * [sqlite3mc_config()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_config)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * This overload is for writing the value of [param].
- * A [prefix] parameter has been added to reduce the risk of misuse.
- *
- * If an error occurs while querying or updating the value, then `null` is returned.
- */
-public fun <V : Any> sqlite3mc_config(
-    db: sqlite3?,
-    param: SqliteMcConfig<V>,
-    prefix: SqliteMcConfigParamPrefix.ReadWrite,
-    newValue: V
-): V? = param.toValue(
-    sqlite3mc_config_internal(
-        db = db,
-        paramName = prefix.value + param.name,
-        newValue = param.toInt(newValue)
-    )
-)
-
-/**
- * Returns the `sqlitemc_config_cipher` function result.
- */
-internal expect fun sqlite3mc_config_cipher_internal(
-    db: sqlite3?,
-    cipherName: String,
-    paramName: String,
-    newValue: Int
-): Int
-
-/**
- * sqlite3mc_config_cipher() gets or sets encryption parameters which are relevant for a specific
- * encryption cipher only. See the sqlite3mc_config() function for details about the db, paramName
- * and newValue parameters. See the related cipher descriptions for the parameter names supported
- * for paramName.
- *
- * [sqlite3mc_config_cipher()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_config_cipher)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * This overload is for reading the value of [param].
- * A [prefix] parameter has been added to reduce the risk of misuse.
- *
- * If an error occurs while querying or updating the value, then `null` is returned.
- */
-public fun <V : Any, C : SqliteMcCipher, P : SqliteMcConfigCipherParam<C, V>> sqlite3mc_config_cipher(
-    db: sqlite3?,
-    cipher: C,
-    param: P,
-    prefix: SqliteMcConfigParamPrefix
-): V? = param.toValue(
-    sqlite3mc_config_cipher_internal(
-        db = db,
-        cipherName = cipher.name,
-        paramName = prefix.value + param.name,
-        newValue = param.toInt(null)
-    )
-)
-
-/**
- * sqlite3mc_config_cipher() gets or sets encryption parameters which are relevant for a specific
- * encryption cipher only. See the sqlite3mc_config() function for details about the db, paramName
- * and newValue parameters. See the related cipher descriptions for the parameter names supported
- * for paramName.
- *
- * [sqlite3mc_config_cipher()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_config_cipher)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * This overload is for writing the value of [param].
- * A [prefix] parameter has been added to reduce the risk of misuse.
- *
- * If an error occurs while querying or updating the value, then `null` is returned.
- */
-public fun <V : Any, C : SqliteMcCipher, P : SqliteMcConfigCipherParam<C, V>> sqlite3mc_config_cipher(
-    db: sqlite3?,
-    cipher: C,
-    param: P,
-    prefix: SqliteMcConfigParamPrefix.ReadWrite,
-    newValue: V
-): V? = param.toValue(
-    sqlite3mc_config_cipher_internal(
-        db = db,
-        cipherName = cipher.name,
-        paramName = prefix.value + param.name,
-        newValue = param.toInt(newValue)
-    )
-)
-
-/**
- * Allows to register cipher schemes dynamically. Further information can be found in the section
- * about [Dynamic cipher schemes](https://utelle.github.io/SQLite3MultipleCiphers/docs/ciphers/cipher_dynamic/).
- *
- * [sqlite3mc_register_cipher()](https://utelle.github.io/SQLite3MultipleCiphers/docs/configuration/config_capi/#function-sqlite3mc_register_cipher)
- *
- * -------------------------------------------------------------------------------------------------
- *
- * # Ksqlite
- *
- * The caller is responsible for completing [params] with a sentinel entry.
- */
-public expect fun sqlite3mc_register_cipher(
-    descriptor: CipherDescriptor,
-    params: StructArray<CipherParams>,
-    makeDefault: Int
-): SqliteResultCode
-
-/**
- * Returns the version of SQLite3 Multiple Ciphers.
- */
-public expect fun sqlite3mc_version(): String
-
-/**
- * Create a Multiple Ciphers VFS based on the underlying VFS with name given by zVfsReal. If
- * makeDefault is true, the VFS is set as the default VFS.
- */
-public expect fun sqlite3mc_vfs_create(
-    realName: String,
-    makeDefault: Int
-): SqliteResultCode
-
-/**
- * Unregister and destroy a Multiple Ciphers VFS created by an earlier call to sqlite3mc_vfs_create().
- */
-public expect fun sqlite3mc_vfs_destroy(name: String)
-
-/**
- * Shutdown all registered SQLite3 Multiple Ciphers VFSs.
- */
-public expect fun sqlite3mc_vfs_shutdown()

@@ -51,7 +51,7 @@ class SQLiteStaticTest {
         assertTrue(SQLite.version.isNotEmpty())
         assertTrue(SQLite.versionNumber > 0)
         assertTrue(SQLite.sourceId.isNotEmpty())
-        assertTrue(SQLite.multipleCiphersVersion.isNotEmpty())
+        assertTrue(SQLite.version.isNotEmpty())
     }
 
     @Test
